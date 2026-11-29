@@ -9,6 +9,8 @@ import { button, check, el, field, icon, iconButton, input, makeStatus, readable
 import { developerTools } from './tools/developer.js';
 import { textTools } from './tools/text.js';
 import { mediaTools } from './tools/media.js';
+import { imageTools } from './tools/image-studio.js';
+import { videoTools } from './tools/media-engine.js';
 import { fileTools } from './tools/files.js';
 import { efficiencyTools } from './tools/efficiency.js';
 import { agenda } from './tools/schedule.js';
@@ -20,7 +22,8 @@ import { networkTools, ocrTools } from './tools/network.js';
 const groups = [
   { id: 'developer', title: '开发工具', icon: 'CodeXml', tools: developerTools },
   { id: 'text', title: '文本工具', icon: 'AlignLeft', tools: textTools },
-  { id: 'media', title: '媒体工具', icon: 'Image', tools: [...mediaTools, ...ocrTools] },
+  { id: 'media', title: '图片工具', icon: 'Image', tools: [...imageTools, ...ocrTools, ...mediaTools] },
+  { id: 'video', title: '音视频工具', icon: 'Video', tools: videoTools },
   { id: 'files', title: '文件工具', icon: 'Files', tools: fileTools },
   { id: 'efficiency', title: '效率工具', icon: 'Timer', tools: [agenda, ...efficiencyTools] },
   { id: 'ai', title: 'AI 工具', icon: 'Sparkles', tools: aiTools },

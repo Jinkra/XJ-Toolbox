@@ -1,7 +1,9 @@
 const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, net, powerMonitor, protocol, shell, Tray } = require('electron');
 const { randomUUID } = require('node:crypto');
 const { readFile, stat, writeFile } = require('node:fs/promises');
+const { createReadStream } = require('node:fs');
 const path = require('node:path');
+const { Readable } = require('node:stream');
 const { pathToFileURL } = require('node:url');
 const { setTimeout: delay } = require('node:timers/promises');
 const { createZip, extractZip, hashFiles, planRenames, applyRenames, withOutput } = require('./files.cjs');
@@ -28,6 +30,27 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: {
 
 const selections = new Map();
 const inputKinds = new Set(['image', 'gif', 'pdf']);
+const mediaKinds = new Set(['video', 'audio']);
+const mediaTypes = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mkv: 'video/webm', ogv: 'video/ogg',
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg' };
+
+/** 供预览播放器使用，支持 Range 请求以便拖动进度条。 */
+async function mediaResponse(file, range) {
+  const { size } = await stat(file);
+  const type = mediaTypes[path.extname(file).slice(1).toLowerCase()] ?? 'application/octet-stream';
+  const matched = range?.match(/^bytes=(\d*)-(\d*)$/u);
+  if (!matched || (!matched[1] && !matched[2])) {
+    return new Response(Readable.toWeb(createReadStream(file)), { headers: { 'Content-Type': type, 'Content-Length': String(size), 'Accept-Ranges': 'bytes' } });
+  }
+  let start = matched[1] ? Number(matched[1]) : Math.max(0, size - Number(matched[2]));
+  let end = matched[1] && matched[2] ? Math.min(Number(matched[2]), size - 1) : size - 1;
+  if (start >= size || start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  start = Math.max(0, start);
+  end = Math.max(start, end);
+  return new Response(Readable.toWeb(createReadStream(file, { start, end })), { status: 206, headers: {
+    'Content-Type': type, 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes',
+  } });
+}
 const fileFilters = {
   any: [],
   directory: [],
@@ -336,6 +359,11 @@ if (!app.requestSingleInstanceLock()) {
         const input = relative.match(/^selected\/([a-f0-9-]{36})\/(\d+)$/u);
         if (input) {
           const chosen = selections.get(input[1]);
+          if (activationState().active && mediaKinds.has(chosen?.kind)) {
+            const media = chosen.paths[Number(input[2])];
+            if (!media || !(await stat(media)).isFile()) return new Response(null, { status: 404 });
+            return await mediaResponse(media, request.headers.get('range'));
+          }
           let file;
           if (activationState().active && inputKinds.has(chosen?.kind)) file = chosen.paths[Number(input[2])];
           if (!file || !(await stat(file)).isFile()) return new Response(null, { status: 404 });

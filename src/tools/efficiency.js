@@ -24,19 +24,20 @@ function passwordTool() {
     ['小写字母', 'abcdefghijklmnopqrstuvwxyz'], ['大写字母', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
     ['数字', '0123456789'], ['符号', '!@#$%^&*_-+=?'],
   ].map(([label, characters]) => [...check(label, true), characters]);
-  return outputTool([simpleOnly(field('密码长度', preset))], '生成密码', () => {
+  return outputTool([simpleOnly(field('密码长度', preset)), field('生成条数', batch),
+    el('div', { class: 'field' }, el('span', { class: 'field-label' }, '包含字符'), el('div', { class: 'check-row' }, types.map(([label]) => label), excludeLabel))], '生成密码', () => {
     const count = Number(proValue(length, preset.value));
-    const selected = types.filter(([, control]) => !isPro() || control.checked)
-      .map(([, , chars]) => isPro() && exclude.checked ? chars.replace(/[IlO01]/gu, '') : chars);
+    const selected = types.filter(([, control]) => control.checked)
+      .map(([, , chars]) => exclude.checked ? chars.replace(/[IlO01]/gu, '') : chars);
     if (!Number.isInteger(count) || count < 4 || count > 256) throw new Error('密码长度必须为 4 到 256 的整数。');
     if (!selected.length) throw new Error('请至少选择一类字符。');
     const pool = selected.join('');
-    return Array.from({ length: Number(proValue(batch, '1')) }, () => {
+    return Array.from({ length: Number(batch.value) }, () => {
       const password = selected.map((chars) => chars[randomIndex(chars.length)]);
       while (password.length < count) password.push(pool[randomIndex(pool.length)]);
       return shuffle(password).join('');
     }).join('\n');
-  }, [field('自定义长度', length), field('生成条数', batch), excludeLabel, types.map(([label]) => label)]);
+  }, [field('自定义长度', length)]);
 }
 
 function drawTool() {
@@ -44,15 +45,15 @@ function drawTool() {
   const count = input({ type: 'number', min: 1, value: 1 });
   const delimiter = select([['lines', '每行一项'], ['comma', '按逗号分隔']]);
   const [repeatLabel, repeat] = check('允许重复抽中');
-  return outputTool([field('候选项', options, '默认每行一项。'), field('抽取数量', count)], '开始抽签', () => {
+  return outputTool([field('候选项', options, '默认每行一项。'), field('抽取数量', count), repeatLabel], '开始抽签', () => {
     const choices = [...new Set(options.value.split(proValue(delimiter, 'lines') === 'lines' ? /\r?\n/u : /[,，]/u).map((item) => item.trim()).filter(Boolean))];
     const total = Number(count.value);
-    const allowed = isPro() && repeat.checked;
+    const allowed = repeat.checked;
     const max = choices.length ? (allowed ? 500 : choices.length) : 0;
     if (!Number.isInteger(total) || total < 1 || total > max) throw new Error(`请提供候选项，抽取数量上限为 ${max}。`);
     const result = allowed ? Array.from({ length: total }, () => choices[randomIndex(choices.length)]) : shuffle(choices).slice(0, total);
     return result.map((item, index) => `${index + 1}. ${item}`).join('\n');
-  }, [field('候选项分隔方式', delimiter), repeatLabel]);
+  }, [field('候选项分隔方式', delimiter)]);
 }
 
 const countdown = { remaining: 0, deadline: 0, interval: null, finished: false, display: null, audio: null, sound: true, pitch: 720 };
@@ -110,7 +111,7 @@ function timerTool() {
     }
     if (!countdown.audio) countdown.audio = new AudioContext();
     void countdown.audio.resume().catch(() => {});
-    countdown.sound = !isPro() || sound.checked;
+    countdown.sound = sound.checked;
     countdown.pitch = Number(proValue(pitch, '720'));
     countdown.finished = false;
     countdown.deadline = Date.now() + countdown.remaining;
@@ -144,7 +145,7 @@ function timerTool() {
   minutes.addEventListener('input', reset);
   seconds.addEventListener('input', reset);
   tick();
-  return box(row(field('分钟', minutes), field('秒', seconds)), simpleOnly(shortcuts), proPanel(soundLabel, field('提示音音高', pitch)), clock,
+  return box(row(field('分钟', minutes), field('秒', seconds)), shortcuts, soundLabel, proPanel(field('提示音音高', pitch)), clock,
     actions(start, pause, button('重置', reset, 'quiet')), status.node);
 }
 
@@ -168,8 +169,8 @@ function memoTool() {
       status.set('本机没有足够的空间保存这条备忘录。', 'error');
     }
   });
-  const panel = box(field('备忘录', content, '输入内容后会自动保存。'), proPanel(wrapLabel, field('导出格式', format)),
-    pro(actions(counter, button('导出备忘录', task(status, () => saveBlob(new Blob([content.value]), `jinkra-note.${format.value}`, status))))), status.node);
+  const panel = box(field('备忘录', content, '输入内容后会自动保存。'), proPanel(wrapLabel),
+    (actions(counter, field('导出格式', format), button('导出备忘录', task(status, () => saveBlob(new Blob([content.value]), `jinkra-note.${format.value}`, status))))), status.node);
   panel.addEventListener('tool-mode-changed', () => { content.wrap = isPro() && !wrap.checked ? 'off' : 'soft'; });
   return panel;
 }

@@ -140,13 +140,13 @@ export const developerTools = [
   } },
   { id: 'url', name: 'URL 编解码', icon: 'Link2', keywords: 'URI 百分号', description: '编码或还原 URL 参数、完整地址和表单值。', render: () => {
     const style = select([['component', '单个参数'], ['whole', '完整 URL'], ['form', '表单值（空格为 +）']]);
-    return transformTool({ sample: '关键词=桌面工具&标签=离线', advanced: field('编码范围', style), operations: [['编码', (source) => {
-      const type = proValue(style, 'component');
+    return transformTool({ sample: '关键词=桌面工具&标签=离线', fields: field('编码范围', style), operations: [['编码', (source) => {
+      const type = style.value;
       if (type === 'whole') return encodeURI(source);
       if (type === 'form') return new URLSearchParams({ value: source }).toString().slice(6);
       return encodeURIComponent(source);
     }], ['解码', (source) => {
-      const type = proValue(style, 'component');
+      const type = style.value;
       return type === 'whole' ? decodeURI(source) : decodeURIComponent(type === 'form' ? source.replaceAll('+', ' ') : source);
     }]] });
   } },
@@ -189,9 +189,9 @@ export const developerTools = [
     const worker = field('机器编号', machine, '起始时间为 2024-01-01 UTC。跨设备使用时请分配不同的机器编号。');
     worker.hidden = true;
     type.addEventListener('change', () => { worker.hidden = type.value === 'uuid'; });
-    return outputTool([field('ID 类型', type)], '生成 ID',
-      () => Array.from({ length: Number(proValue(batch, '1')) }, () => type.value === 'uuid' ? crypto.randomUUID() : nextSnowflake(proValue(machine, '0'))).join('\n'),
-      [worker, field('批量数量', batch)]);
+    return outputTool([field('ID 类型', type), field('生成数量', batch)], '生成 ID',
+      () => Array.from({ length: Number(batch.value) }, () => type.value === 'uuid' ? crypto.randomUUID() : nextSnowflake(proValue(machine, '0'))).join('\n'),
+      [worker]);
   } },
   { id: 'cron', name: 'Cron 解析', icon: 'CalendarClock', keywords: 'cron crontab 计划 时间', description: '检查 Cron 表达式，查看接下来的触发时间。', render: () => {
     const expression = input({ value: '0 9 * * 1-5', spellcheck: 'false' });
