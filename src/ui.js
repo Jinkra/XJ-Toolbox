@@ -266,14 +266,14 @@ export function transformTool(options) {
     el('div', { class: 'editor-grid' }, field(options.inputLabel || '输入', source), field('结果', output)),
     actions(options.operations.map(([label, fn], index) => button(label, perform(fn), index === 0 ? 'primary' : 'secondary')),
       copyButton(() => value, status), sample),
-    pro(actions(stats, button('从剪贴板粘贴', task(status, async () => {
+    actions(stats, button('从剪贴板粘贴', task(status, async () => {
       source.value = globalThis.desktop ? await desktop.clipboardRead() : await navigator.clipboard.readText();
       updateStats();
       status.set('已粘贴到输入区。', 'success');
     }), 'quiet', 'Clipboard'), button('保存为文本', task(status, () => {
       if (!value) throw new Error('请先生成结果。');
       return saveBlob(new Blob([value], { type: 'text/plain' }), 'jinkra-result.txt', status);
-    }), 'quiet'))), status.node,
+    }), 'quiet')), status.node,
   );
 }
 

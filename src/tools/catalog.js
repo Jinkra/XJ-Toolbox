@@ -194,12 +194,12 @@ function pdfOrganize() {
   const rotate = select([['0', '保留原角度'], ['90', '顺时针 90°'], ['180', '180°'], ['270', '逆时针 90°']]);
   const [reverseLabel, reverse] = check('反转所选页面顺序');
   const status = makeStatus();
-  return box(row(field('选择 PDF', files.node), field('页面与顺序', pages, '留空保留所有页面。重复页码会重复输出。')),
-    proPanel(field('所有输出页额外旋转', rotate), reverseLabel),
+  return box(row(field('选择 PDF', files.node), field('页面与顺序', pages, '例如 3,1-2 表示先输出第 3 页再输出 1–2 页；不写的页会被删除。留空保留所有页面。')),
+    row(field('旋转所有页面', rotate), reverseLabel),
     actions(button('导出整理后的 PDF', task(status, async () => {
       const [file] = await chosenFiles(files);
       const { organizePdf } = await import('./pdf.js');
-      const blob = await organizePdf(file, pages.value, Number(proValue(rotate, '0')), isPro() && reverse.checked);
+      const blob = await organizePdf(file, pages.value, Number(rotate.value), reverse.checked);
       await saveBlob(blob, '整理结果.pdf', status);
     }), 'primary')), status.node);
 }
@@ -210,10 +210,10 @@ function imagePdf() {
   const layout = select([['portrait', '纵向'], ['landscape', '横向']]);
   const margin = input({ type: 'number', min: 0, max: 90, value: 15 });
   const status = makeStatus();
-  return box(field('选择图片', files.node, '每张图生成一页，按文件选择顺序输出。'),
-    proPanel(field('纸张尺寸', paper), field('纸张方向', layout), field('留白（点）', margin)),
+  return box(field('选择图片（可多选）', files.node, '每张图生成一页，按文件选择顺序输出。'),
+    row(field('纸张尺寸', paper), field('纸张方向', layout), field('页边距（点）', margin, '仅 A4 / Letter 有效。')),
     actions(button('生成并保存 PDF', task(status, async () => {
-      if (isPro() && (!margin.value || !margin.checkValidity())) throw new Error('留白须为 0–90 之间的整数。');
+      if (!margin.value || !margin.checkValidity()) throw new Error('留白须为 0–90 之间的整数。');
       const { PDFDocument } = await import('pdf-lib');
       const pdf = await PDFDocument.create();
       for (const file of await chosenFiles(files)) {
@@ -222,7 +222,7 @@ function imagePdf() {
           const canvas = canvasAt(bitmap.width, bitmap.height);
           canvas.getContext('2d').drawImage(bitmap, 0, 0);
           const image = await pdf.embedPng(await (await canvasBlob(canvas)).arrayBuffer());
-          const size = proValue(paper, 'auto');
+          const size = paper.value;
           const padding = size === 'auto' ? 0 : Number(margin.value);
           const dimensions = size === 'auto' ? [image.width, image.height] : size === 'a4' ? [595.28, 841.89] : [612, 792];
           if (size !== 'auto' && layout.value === 'landscape') dimensions.reverse();
@@ -315,7 +315,7 @@ function percent() {
 const watch = { start: null, elapsed: 0, laps: [] };
 function stopwatch() {
   const display = el('p', { class: 'countdown' });
-  const laps = el('pre', { class: 'output pro-only', 'aria-live': 'polite' }, '尚无计次。');
+  const laps = el('pre', { class: 'output', 'aria-live': 'polite' }, '尚无计次。');
   const precision = select([['hundredth', '百分之一秒'], ['millisecond', '毫秒']]);
   const [splitLabel, split] = check('同时显示每段用时', true);
   let frame;
@@ -344,7 +344,7 @@ function stopwatch() {
     cancelAnimationFrame(frame);
     tick();
   }, 'primary');
-  const lap = pro(button('记录计次', () => { watch.laps.push(duration()); updateLaps(); }));
+  const lap = (button('记录计次', () => { watch.laps.push(duration()); updateLaps(); }));
   const panel = box(display, actions(toggle, button('归零', () => {
     watch.start = null;
     watch.elapsed = 0;
@@ -371,8 +371,10 @@ export const extraTools = {
     { id: 'text-replace', name: '查找替换', icon: 'Regex', keywords: '文本 查找 替换 单词', description: '批量替换指定文字，可限制完整单词。', render: textReplace },
     { id: 'line-sort', name: '按行排序', icon: 'ArrowDownUp', keywords: '排序 去重 自然顺序 列表', description: '按文字或自然数字顺序整理列表。', render: lineSort },
   ],
+  video: [
+    { id: 'audio', name: '音频转换', icon: 'Video', keywords: '音频 转码 FLAC AAC WAV Opus MP3', description: '转换音频格式，调整码率、采样率和声道。', render: () => mediaTool('audio', 'audio') },
+  ],
   media: [
-    { id: 'audio', name: '音频工具箱', icon: 'Video', keywords: '音频 转码 FLAC AAC WAV Opus MP3', description: '转换音频格式，调整码率、采样率和声道。', render: () => mediaTool(true) },
     { id: 'image-info', name: '图片属性', icon: 'Image', keywords: '图片 分辨率 宽高比 体积 EXIF', description: '查看图片分辨率、宽高比和文件大小。', render: imageInfo },
     { id: 'contrast', name: '配色对比度', icon: 'Palette', keywords: '颜色 对比度 WCAG AA AAA 可访问性', description: '检查文字与背景的亮度对比度。', render: contrast },
   ],

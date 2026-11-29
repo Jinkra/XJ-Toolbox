@@ -16,12 +16,12 @@ const formats = {
 const number = (value, min, max, step = 1) => input({ type: 'number', value, min, max, step });
 const metric = (label, value) => el('div', {}, el('dt', {}, label), el('dd', {}, value));
 
-export function mediaTool(audioOnly = false) {
+export function mediaTool(fixedMode = 'compress', source = 'video') {
   if (!globalThis.desktop) return desktopOnly();
+  const audioOnly = source === 'audio';
   const status = makeStatus();
-  const files = nativeFiles(audioOnly ? 'audio' : 'video', false, status, () => { void inspect(); });
-  const mode = select([['compress', '压缩视频'], ['cut', '剪辑片段'], ['format', '转换格式'],
-    ['audio', '提取音频'], ['frame', '导出指定时间的画面'], ['gif', '生成 GIF']]);
+  const player = el('video', { class: 'media-player', controls: true, preload: 'metadata', hidden: true });
+  const files = nativeFiles(source, false, status, () => { void inspect(); });
   const format = select(['mp4']);
   const level = presets('视频压缩档位', levels, 'medium');
   const audioLevel = presets('音频品质', [
@@ -49,7 +49,12 @@ export function mediaTool(audioOnly = false) {
   const [metadataLabel, metadata] = check('移除源文件元数据');
   const startField = field('起始时间（秒）', start);
   const endField = field('结束时间（秒）', end);
-  const startEnd = row(startField, endField);
+  const time = () => String(Number(player.currentTime.toFixed(2)));
+  const markStart = button('设为起点（当前播放位置）', () => { start.value = time(); refreshEstimate(); }, 'quiet');
+  const markEnd = button('设为终点（当前播放位置）', () => { end.value = time(); refreshEstimate(); }, 'quiet');
+  const essentials = el('div', { class: 'media-essentials' });
+  const startEnd = el('div', { class: 'media-range' }, player, row(startField, endField), actions(markStart, markEnd),
+    note('拖动播放器找到画面，点击按钮即可填入时间；部分格式（如 AVI、WMV）无法预览，可直接输入秒数。'));
   const videoLevel = simpleOnly(el('section', { class: 'control-panel' }, el('h3', {}, '压缩档位'), level.node));
   const soundLevel = simpleOnly(el('section', { class: 'control-panel' }, el('h3', {}, '音频品质'), audioLevel.node));
   const options = el('section', { class: 'control-panel pro-panel pro-only' }, el('h3', {}, '专业参数'));
@@ -62,7 +67,8 @@ export function mediaTool(audioOnly = false) {
   let info;
   let sequence = 0;
   let inspecting = false;
-  const activeMode = () => audioOnly ? 'audio' : mode.value;
+  const activeMode = () => fixedMode;
+  const [copyLabel, copyStream] = check('快速剪切（不重新编码，几秒完成；起点会对齐到最近的关键帧）');
   const hasVideo = () => ['compress', 'cut', 'format'].includes(activeMode());
   const hasBitrate = () => ['mp3', 'm4a', 'opus'].includes(format.value);
 
@@ -77,15 +83,17 @@ export function mediaTool(audioOnly = false) {
 
   function settings() {
     const common = { mode: activeMode(), start: start.value, end: end.value, format: format.value, duration: info?.duration };
+    const extra = { width: gifWidth.value, frameQuality: frameQuality.value, copy: activeMode() === 'cut' && copyStream.checked,
+      ...(activeMode() === 'gif' && { fps: gifFps.value }) };
     if (!isPro()) return {
-      ...common, ...compressionSettings(), width: 480, control: 'bitrate',
+      ...common, ...compressionSettings(), control: 'bitrate', ...extra,
       ...(activeMode() === 'audio' && { audioRate: Number(audioLevel.value) }),
     };
     return { ...common, control: control.value, quality: quality.value, bitrate: bitrate.value, height: Number(height.value),
       fps: activeMode() === 'gif' ? gifFps.value : fps.value, width: gifWidth.value, frameQuality: frameQuality.value,
       preset: preset.value, codec: codec.value, audioRate: audioRate.value, sampleRate: Number(sampleRate.value),
       channels: Number(channels.value), speed: ['frame', 'gif'].includes(activeMode()) ? 1 : speed.value,
-      keepAudio: keepAudio.checked, removeMetadata: metadata.checked };
+      keepAudio: keepAudio.checked, removeMetadata: metadata.checked, copy: extra.copy };
   }
 
   function refreshEstimate() {
@@ -95,7 +103,10 @@ export function mediaTool(audioOnly = false) {
     const duration = segment / Number(selected.speed || 1);
     let kbps = 0;
     let detail = '';
-    if (hasVideo() && selected.control === 'bitrate') {
+    if (selected.copy) {
+      kbps = info?.bitrate || 0;
+      detail = '快速剪切直接复制原始数据，大小约等于原视频同等时长的部分。';
+    } else if (hasVideo() && selected.control === 'bitrate') {
       kbps = Number(selected.bitrate) + (info?.audio && selected.keepAudio !== false ? Number(selected.audioRate) : 0);
       detail = '按目标码率和时长估算，低运动画面可能明显小于估算。';
     } else if (activeMode() === 'audio' && hasBitrate()) {
@@ -124,7 +135,14 @@ export function mediaTool(audioOnly = false) {
     const audio = operation === 'audio';
     startEnd.hidden = !['cut', 'gif', 'frame'].includes(operation);
     endField.hidden = operation === 'frame';
-    videoLevel.hidden = !video;
+    markEnd.hidden = operation === 'frame';
+    markStart.lastChild.textContent = operation === 'frame' ? '使用当前播放画面' : '设为起点（当前播放位置）';
+    startField.querySelector('.field-label').textContent = operation === 'frame' ? '截图时间（秒）' : '起始时间（秒）';
+    essentials.replaceChildren(row(
+      operation === 'gif' && [field('GIF 宽度（像素）', gifWidth, '越小文件越小，常用 320–640。'), field('GIF 帧率（fps）', gifFps, '10–15 较流畅且体积适中。')],
+      operation === 'frame' && format.value === 'jpg' && field('JPEG 质量', frameQuality, '2 画质最高，31 最低。')),
+      ...(operation === 'cut' ? [copyLabel] : []));
+    videoLevel.hidden = !video || (operation === 'cut' && copyStream.checked);
     soundLevel.hidden = !audio || !hasBitrate();
     options.replaceChildren(el('h3', {}, '专业参数'), row(
       video && field('码率控制', control),
@@ -135,8 +153,6 @@ export function mediaTool(audioOnly = false) {
       video && audioLabel,
       ((video && keepAudio.checked) || (audio && hasBitrate())) && field('音频码率（kbps）', audioRate),
       audio && [field('音频采样率', sampleRate), field('声道数', channels)],
-      operation === 'gif' && [field('GIF 宽度（像素）', gifWidth), field('GIF 帧率（fps）', gifFps)],
-      operation === 'frame' && format.value === 'jpg' && field('JPEG 质量', frameQuality, '2 的画质最高。'),
       metadataLabel));
     refreshEstimate();
   }
@@ -152,6 +168,11 @@ export function mediaTool(audioOnly = false) {
     info = undefined;
     refreshEstimate();
     try {
+      player.hidden = true;
+      if (['cut', 'frame', 'gif'].includes(activeMode())) {
+        player.src = `app://jinkra/selected/${files.id}/0`;
+        player.hidden = false;
+      }
       const result = await desktop.inspectMedia(files.id);
       if (id !== sequence) return;
       info = result;
@@ -167,7 +188,8 @@ export function mediaTool(audioOnly = false) {
   }
 
   setFormat();
-  mode.addEventListener('change', setFormat);
+  copyStream.addEventListener('change', refresh);
+  player.addEventListener('error', () => { player.hidden = true; });
   format.addEventListener('change', refresh);
   control.addEventListener('change', refresh);
   keepAudio.addEventListener('change', refresh);
@@ -197,10 +219,19 @@ export function mediaTool(audioOnly = false) {
   const panel = box(el('div', { class: 'media-layout' },
     el('div', { class: 'media-form' },
       el('section', { class: 'control-panel' }, el('h3', {}, audioOnly ? '选择音频' : '选择源视频'), files.node),
-      row(!audioOnly && field('处理方式', mode), field('输出格式', format)), startEnd, videoLevel, soundLevel, options,
+      row(field('输出格式', format)), startEnd, essentials, videoLevel, soundLevel, options,
       actions(run), progressGroup, status.node),
     el('aside', { class: 'control-panel media-summary' }, el('h3', {}, '预计输出大小'), estimate, explanation, metrics)));
   panel.addEventListener('input', refreshEstimate);
   panel.addEventListener('tool-mode-changed', refreshEstimate);
   return panel;
 }
+
+export const videoTools = [
+  { id: 'video', name: '视频压缩', icon: 'Video', keywords: '视频 压缩 缩小 体积 MP4 码率 分辨率 FFmpeg', description: '按档位压缩视频，实时估算输出大小。', render: () => mediaTool('compress') },
+  { id: 'video-cut', name: '视频剪辑', icon: 'Video', keywords: '视频 剪辑 裁剪 截取 片段 切割', description: '边播放边选起止时间，截取视频片段，支持快速剪切。', render: () => mediaTool('cut') },
+  { id: 'video-convert', name: '视频转格式', icon: 'Video', keywords: '视频 转换 格式 MP4 MKV WebM MOV AVI', description: '把视频转换为 MP4、MKV 或 WebM。', render: () => mediaTool('format') },
+  { id: 'video-audio', name: '视频提取音频', icon: 'Video', keywords: '提取 音频 MP3 背景音乐 声音 分离', description: '从视频中提取 MP3、WAV、FLAC 等音频。', render: () => mediaTool('audio') },
+  { id: 'video-frame', name: '视频截图', icon: 'Image', keywords: '截图 抽帧 封面 画面 PNG JPG', description: '导出视频任意时间点的高清画面。', render: () => mediaTool('frame') },
+  { id: 'video-gif', name: '视频转 GIF', icon: 'Image', keywords: 'GIF 动图 表情包 视频转动图', description: '截取一段视频生成 GIF 动图，可调宽度和帧率。', render: () => mediaTool('gif') },
+];

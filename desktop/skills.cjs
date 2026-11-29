@@ -32,12 +32,24 @@ function raw(repo, ref, file) {
   return `https://raw.githubusercontent.com/${repo}/${ref}/${file.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-async function fetchGitHub(url, limit = 4 * 1024 * 1024, timeout = 20_000) {
+const rawPrefix = 'https://raw.githubusercontent.com/';
+let rawPreferred = 0;
+
+// raw.githubusercontent.com 在中国大陆经常无法访问，依次尝试加速镜像，并记住最近可用的线路。
+function rawMirrors(url) {
+  if (!url.startsWith(rawPrefix)) return [url];
+  const [owner, repo, ref, ...file] = url.slice(rawPrefix.length).split('/');
+  return [url, `https://ghfast.top/${url}`, `https://gh-proxy.org/${url}`,
+    `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${ref}/${file.join('/')}`];
+}
+
+async function fetchOnce(url, limit, timeout) {
   const response = await fetch(url, {
     redirect: 'error', signal: AbortSignal.timeout(timeout),
     headers: { 'User-Agent': 'Jinkra-Toolbox' },
   });
   if (!response.ok) {
+    await response.body?.cancel();
     if (response.headers.get('x-ratelimit-remaining') === '0') throw new Error('GitHub 匿名访问已达上限，请稍后重试。');
     throw new Error(`GitHub 返回 HTTP ${response.status}，请稍后重试。`);
   }
@@ -49,6 +61,24 @@ async function fetchGitHub(url, limit = 4 * 1024 * 1024, timeout = 20_000) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks, size);
+}
+
+async function fetchGitHub(url, limit = 4 * 1024 * 1024, timeout = 20_000) {
+  const candidates = rawMirrors(url);
+  if (candidates.length === 1) return fetchOnce(url, limit, timeout);
+  let failure;
+  for (let offset = 0; offset < candidates.length; offset++) {
+    const index = (rawPreferred + offset) % candidates.length;
+    try {
+      const result = await fetchOnce(candidates[index], limit, offset === 0 ? timeout : Math.max(timeout, 8000));
+      rawPreferred = index;
+      return result;
+    } catch (error) {
+      if (/HTTP 404|超过大小限制/u.test(error.message) && index === 0) throw error;
+      failure = error;
+    }
+  }
+  throw new Error(failure?.name === 'TimeoutError' ? '无法连接 GitHub 及加速镜像，请检查网络后重试。' : failure?.message ?? '无法下载 GitHub 文件。');
 }
 
 async function json(url) {

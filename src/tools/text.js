@@ -49,7 +49,7 @@ function markdownTool() {
   for (const control of [gfm, breaks]) control.addEventListener('change', () => { void render(); });
   void render();
   const panel = box(proPanel(gfmLabel, breaksLabel), el('div', { class: 'editor-grid' }, field('Markdown', source), field('预览', preview)),
-    pro(actions(button('保存 Markdown', task(status, () => saveBlob(new Blob([source.value], { type: 'text/markdown' }), 'jinkra-note.md', status)), 'quiet'))), status.node);
+    (actions(button('保存 Markdown', task(status, () => saveBlob(new Blob([source.value], { type: 'text/markdown' }), 'jinkra-note.md', status)), 'quiet'))), status.node);
   panel.addEventListener('tool-mode-changed', () => { void render(); });
   return panel;
 }
@@ -60,18 +60,18 @@ export const textTools = [
     const [trimLabel, trim] = check('去除每行首尾空白');
     const [uniqueLabel, unique] = check('移除重复行');
     const line = select([['original', '保留'], ['lf', 'LF'], ['crlf', 'CRLF']]);
-    return transformTool({ sample: '第一行\n\n  第二行\n\n第一行', advanced: [trimLabel, uniqueLabel, field('输出换行符', line)], operations: [['清理文本', (source) => {
+    return transformTool({ sample: '第一行\n\n  第二行\n\n第一行', fields: [trimLabel, uniqueLabel], advanced: [field('输出换行符', line)], operations: [['清理文本', (source) => {
       const mode = proValue(line, 'original');
       const lineBreak = mode === 'crlf' || (mode === 'original' && source.includes('\r\n')) ? '\r\n' : '\n';
-      const lines = source.split(/\r\n|\n|\r/u).filter((line) => line.trim()).map((line) => isPro() && trim.checked ? line.trim() : line);
-      return (isPro() && unique.checked ? [...new Set(lines)] : lines).join(lineBreak);
+      const lines = source.split(/\r\n|\n|\r/u).filter((line) => line.trim()).map((line) => trim.checked ? line.trim() : line);
+      return (unique.checked ? [...new Set(lines)] : lines).join(lineBreak);
     }]] });
   } },
   { id: 'chinese', name: '简繁转换', icon: 'Type', keywords: '简体 繁体 OpenCC 台湾 香港', description: '转换简体和不同地区的繁体中文。', render: () => {
     const region = select([['twp', '台湾用语'], ['tw', '台湾繁体'], ['hk', '香港繁体'], ['t', '通用繁体']]);
-    return transformTool({ sample: '简体中文与繁体中文，软件和文件夹。', advanced: field('繁体地区', region), operations: [
-      ['简体 → 繁体', async (source) => (await import('opencc-js')).Converter({ from: 'cn', to: proValue(region, 'twp') })(source)],
-      ['繁体 → 简体', async (source) => (await import('opencc-js')).Converter({ from: proValue(region, 'twp'), to: 'cn' })(source)],
+    return transformTool({ sample: '简体中文与繁体中文，软件和文件夹。', fields: field('繁体地区', region), operations: [
+      ['简体 → 繁体', async (source) => (await import('opencc-js')).Converter({ from: 'cn', to: region.value })(source)],
+      ['繁体 → 简体', async (source) => (await import('opencc-js')).Converter({ from: region.value, to: 'cn' })(source)],
     ] });
   } },
   { id: 'markdown', name: 'Markdown 预览', icon: 'FileText', keywords: 'markdown md', description: '边写边预览标题、表格和代码块。', render: markdownTool },

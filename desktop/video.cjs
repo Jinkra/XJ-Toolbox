@@ -100,7 +100,10 @@ async function convertVideo(file, options, pickSave, signal, report) {
   if (end) args.push('-t', String(end - start));
   args.push(...inputOptions, '-i', file);
 
-  if (mode === 'audio') {
+  if (mode === 'cut' && options.copy === true) {
+    args.push('-map', '0:V:0?', '-map', '0:a?', '-c', 'copy', '-avoid_negative_ts', 'make_zero');
+    if (format === 'mp4') args.push('-movflags', '+faststart');
+  } else if (mode === 'audio') {
     const codec = { mp3: 'libmp3lame', wav: 'pcm_s16le', flac: 'flac', m4a: 'aac', opus: 'libopus' }[format];
     args.push('-map', '0:a:0', '-vn', '-c:a', codec);
     if (['mp3', 'm4a', 'opus'].includes(format)) args.push('-b:a', `${range(options.audioRate ?? 160, 32, 320, '音频码率', true)}k`);
@@ -150,7 +153,7 @@ async function convertVideo(file, options, pickSave, signal, report) {
     if (options.sampleRate) args.push('-ar', String(range(options.sampleRate, 8000, 96000, '采样率', true)));
     if (options.channels) args.push('-ac', String(range(options.channels, 1, 2, '声道数', true)));
   }
-  if (speed !== 1 && !['frame', 'gif'].includes(mode)) args.push('-af', `atempo=${speed}`);
+  if (speed !== 1 && !['frame', 'gif'].includes(mode) && !(mode === 'cut' && options.copy === true)) args.push('-af', `atempo=${speed}`);
   if (options.removeMetadata) args.push('-map_metadata', '-1', '-map_chapters', '-1');
 
   const basename = path.basename(file, path.extname(file));
